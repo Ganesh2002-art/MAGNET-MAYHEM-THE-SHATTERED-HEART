@@ -1,0 +1,6 @@
+{
+  "name": "Magnet Mayhem",
+  "description": "A four-act 2.5D-inspired magnetic platform adventure starring Mag-Sprout. Flip polarity, swing from magnetic anchors, solve ancient puzzles, and defeat the Iron Warden.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
