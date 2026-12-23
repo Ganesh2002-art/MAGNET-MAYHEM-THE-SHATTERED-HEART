@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   Compass,
   Lock,
   Music,
@@ -10,14 +8,15 @@ import {
   RotateCcw,
   Settings,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Volume2,
   VolumeX,
   X,
-  Zap,
 } from 'lucide-react';
 import { TitleLockup } from './components/TitleLockup';
-import { ACT_META, formatActLabel, GAME_PHASE, POLARITY } from './game/constants.js';
+import { TouchControls } from './components/TouchControls';
+import { ACT_META, formatActLabel, GAME_PHASE, PHYSICS, POLARITY } from './game/constants.js';
 import { createMagnetMayhemGame, getInitialSnapshot } from './game/createGame.js';
 
 interface BossSnapshot {
@@ -78,6 +77,7 @@ interface GameController {
   restartAct: () => void;
   goToTitle: () => void;
   togglePause: () => void;
+  pauseIfPlaying: () => void;
   toggleMute: () => void;
   toggleMusic: () => void;
   toggleReducedMotion: () => void;
@@ -112,12 +112,64 @@ function CornerFiligree({ className }: { className: string }) {
   );
 }
 
+function detectTouchViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const noHover = window.matchMedia?.('(hover: none)').matches ?? false;
+  const hasTouch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+  return coarse || (noHover && hasTouch);
+}
+
+function detectPortrait(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.innerHeight > window.innerWidth;
+}
+
 export default function App() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<GameController | null>(null);
   const [snap, setSnap] = useState<GameSnapshot>(() => getInitialSnapshot());
   const [showActs, setShowActs] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [seenTouch, setSeenTouch] = useState(false);
+  const [isTouchLayout, setIsTouchLayout] = useState<boolean>(() => detectTouchViewport());
+  const [isPortrait, setIsPortrait] = useState<boolean>(() => detectPortrait());
+  const [dismissedRotate, setDismissedRotate] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setIsTouchLayout(detectTouchViewport());
+      const portrait = detectPortrait();
+      setIsPortrait(portrait);
+      if (!portrait) setDismissedRotate(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') setSeenTouch(true);
+    };
+    const coarseMq = window.matchMedia?.('(pointer: coarse)');
+    const hoverMq = window.matchMedia?.('(hover: none)');
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    coarseMq?.addEventListener?.('change', sync);
+    hoverMq?.addEventListener?.('change', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+      window.removeEventListener('pointerdown', onPointerDown);
+      coarseMq?.removeEventListener?.('change', sync);
+      hoverMq?.removeEventListener?.('change', sync);
+    };
+  }, []);
+
+  const showTouchControls = isTouchLayout || seenTouch;
+  const showRotatePrompt = showTouchControls && isPortrait && !dismissedRotate;
+
+  useEffect(() => {
+    if (showRotatePrompt && snap.phase === GAME_PHASE.PLAYING) {
+      controllerRef.current?.pauseIfPlaying();
+    }
+  }, [showRotatePrompt, snap.phase]);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -159,7 +211,7 @@ export default function App() {
       {/* ===================== ACTIVE GAMEPLAY HUD ===================== */}
       {(isPlaying || isPaused) && (
         <>
-          <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 px-3 sm:px-5 pt-2.5">
+          <header className="pointer-events-none safe-hud-header fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 sm:px-5">
             {/* Left: Health Hearts + Magnetic Energy Gauge */}
             <div className="flex flex-col gap-1.5 shrink-0">
               <div className="flex items-center gap-1" role="status" aria-label={`Health ${snap.health} of ${snap.maxHealth}`}>
@@ -273,8 +325,8 @@ export default function App() {
             </div>
           </header>
 
-          {/* Subtle Desktop Control Hint strip (bottom-left) */}
-          {isPlaying && !snap.boss && (
+          {/* Subtle Desktop Control Hint strip (bottom-left, hidden on touch devices) */}
+          {isPlaying && !snap.boss && !showTouchControls && (
             <div className="pointer-events-none hidden md:flex items-center gap-3 fixed bottom-3 left-4 z-20 font-ui text-[11px] text-[#c7d9cb]/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               <span>A/D Move</span>
               <span className="text-[#8f7541]">·</span>
@@ -288,19 +340,23 @@ export default function App() {
 
           {/* Cinematic Act / Boss Intro Banner (hidden while paused) */}
           {isPlaying && snap.bannerTitle && (
-            <div className="pointer-events-none fixed inset-x-0 top-[20%] z-20 flex flex-col items-center text-center px-4">
+            <div className="pointer-events-none intro-banner-compact fixed inset-x-0 top-[20%] z-20 flex flex-col items-center text-center px-4">
               <span className="font-ui text-xs sm:text-sm font-bold tracking-[0.28em] uppercase text-[#ffd166] drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
                 {snap.bannerTitle}
               </span>
-              <span className="font-display text-3xl sm:text-5xl font-extrabold text-[#fff7e2] drop-shadow-[0_6px_18px_rgba(0,0,0,0.95)]">
+              <span className="intro-banner-title font-display text-3xl sm:text-5xl font-extrabold text-[#fff7e2] drop-shadow-[0_6px_18px_rgba(0,0,0,0.95)]">
                 {snap.bannerSub}
               </span>
             </div>
           )}
 
-          {/* Iron Warden Boss Health Bar (Act IV — sits below top HUD so it never overlaps mobile touch controls) */}
+          {/* Iron Warden Boss Health Bar (sits below top HUD on touch/landscape phones so it never overlaps controls) */}
           {snap.boss && (
-            <div className="pointer-events-none fixed inset-x-0 top-[76px] md:top-auto md:bottom-6 z-20 flex flex-col items-center gap-1 px-4">
+            <div
+              className={`pointer-events-none fixed inset-x-0 z-20 flex flex-col items-center gap-1 px-4 ${
+                showTouchControls ? 'top-[72px]' : 'top-[76px] md:top-auto md:bottom-6'
+              }`}
+            >
               <div className="flex items-center justify-between w-full max-w-lg text-[10px] sm:text-xs font-ui font-bold tracking-[0.14em] uppercase drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
                 <span className="text-[#ffcf9e]">{snap.boss.name}</span>
                 <span className={snap.boss.stunned ? 'text-[#7ef0c7]' : snap.boss.shieldPolarity === POLARITY.PULL ? 'text-[#2ee6a6]' : 'text-[#ff7b47]'}>
@@ -320,73 +376,25 @@ export default function App() {
             </div>
           )}
 
-          {/* Mobile / Touch Virtual Controls */}
-          {isPlaying && (
-            <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex items-end justify-between px-3 md:hidden select-none">
-              <div className="pointer-events-auto flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Move left"
-                  onPointerDown={() => controllerRef.current?.setMoveInput(-1)}
-                  onPointerUp={() => controllerRef.current?.setMoveInput(0)}
-                  onPointerLeave={() => controllerRef.current?.setMoveInput(0)}
-                  onPointerCancel={() => controllerRef.current?.setMoveInput(0)}
-                  className="flex items-center justify-center w-14 h-14 rounded-2xl bg-[#0c201b]/75 border border-[#56826f] text-[#eaf7ed] active:bg-[#1a4035] active:scale-95"
-                >
-                  <ArrowLeft className="w-6 h-6" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Move right"
-                  onPointerDown={() => controllerRef.current?.setMoveInput(1)}
-                  onPointerUp={() => controllerRef.current?.setMoveInput(0)}
-                  onPointerLeave={() => controllerRef.current?.setMoveInput(0)}
-                  onPointerCancel={() => controllerRef.current?.setMoveInput(0)}
-                  className="flex items-center justify-center w-14 h-14 rounded-2xl bg-[#0c201b]/75 border border-[#56826f] text-[#eaf7ed] active:bg-[#1a4035] active:scale-95"
-                >
-                  <ArrowRight className="w-6 h-6" />
-                </button>
-              </div>
-              <div className="pointer-events-auto flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Magnetic pulse"
-                  onPointerDown={() => controllerRef.current?.triggerPulse()}
-                  className="flex items-center justify-center w-13 h-13 rounded-2xl bg-[#2a1c11]/80 border border-[#d9b362] text-[#ffe5a3] active:scale-95"
-                >
-                  <Zap className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Flip polarity"
-                  onPointerDown={() => controllerRef.current?.flipPolarity()}
-                  className={`flex items-center justify-center w-14 h-14 rounded-2xl border-2 font-ui font-bold text-[11px] tracking-wider active:scale-95 ${
-                    isPull
-                      ? 'bg-[#0b261f]/85 border-[#2ee6a6] text-[#c2ffe7]'
-                      : 'bg-[#2c150c]/85 border-[#ff7b47] text-[#ffe0cc]'
-                  }`}
-                >
-                  {snap.polarity}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Jump"
-                  onPointerDown={() => controllerRef.current?.triggerJump()}
-                  onPointerUp={() => controllerRef.current?.releaseJump()}
-                  onPointerCancel={() => controllerRef.current?.releaseJump()}
-                  className="flex items-center justify-center w-15 h-15 rounded-2xl bg-[#164a39]/85 border-2 border-[#7ef0c7] text-[#e6fff5] font-ui font-bold text-xs tracking-wider active:scale-95"
-                >
-                  JUMP
-                </button>
-              </div>
-            </div>
+          {/* Mobile / Touch Multi-Touch Controls (active on phones in both portrait and landscape) */}
+          {isPlaying && showTouchControls && (
+            <TouchControls
+              isPull={isPull}
+              polarity={snap.polarity}
+              canPulse={snap.energy >= PHYSICS.pulseEnergyCost}
+              onMove={(dir) => controllerRef.current?.setMoveInput(dir)}
+              onJumpStart={() => controllerRef.current?.triggerJump()}
+              onJumpEnd={() => controllerRef.current?.releaseJump()}
+              onFlip={() => controllerRef.current?.flipPolarity()}
+              onPulse={() => controllerRef.current?.triggerPulse()}
+            />
           )}
         </>
       )}
 
       {/* ===================== TITLE SCREEN ===================== */}
       {isTitle && (
-        <div className="fixed inset-0 z-30 flex flex-col items-center justify-between px-5 py-7 sm:py-10 pointer-events-none">
+        <div className="safe-title-shell title-shell-compact fixed inset-0 z-30 flex flex-col items-center justify-between sm:py-10 pointer-events-none">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[48%] bg-gradient-to-b from-[#040d0b]/90 via-[#061511]/45 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-[#040d0b]/94 via-[#061511]/55 to-transparent" />
 
@@ -411,9 +419,9 @@ export default function App() {
           </div>
 
           {/* Center-upper Lockup */}
-          <div className="relative z-10 -mt-8 sm:-mt-12 flex flex-col items-center gap-3 text-center px-10 py-6 bg-[radial-gradient(ellipse_closest-side_at_center,rgba(4,14,11,0.68)_0%,rgba(4,14,11,0.34)_62%,rgba(4,14,11,0)_100%)]">
+          <div className="title-lockup-wrap relative z-10 -mt-8 sm:-mt-12 flex flex-col items-center gap-3 text-center px-10 py-6 bg-[radial-gradient(ellipse_closest-side_at_center,rgba(4,14,11,0.68)_0%,rgba(4,14,11,0.34)_62%,rgba(4,14,11,0)_100%)]">
             <TitleLockup />
-            <p className="font-ui text-sm sm:text-base text-[#e6f0e3] max-w-md leading-relaxed drop-shadow-[0_2px_10px_rgba(3,10,8,0.98)]">
+            <p className="title-subtitle font-ui text-sm sm:text-base text-[#e6f0e3] max-w-md leading-relaxed drop-shadow-[0_2px_10px_rgba(3,10,8,0.98)]">
               Traverse four living realms, master magnetic polarity, and defeat the Iron Warden to restore the Shattered Heart.
             </p>
           </div>
@@ -468,7 +476,7 @@ export default function App() {
       {showActs && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#030b09]/78 px-4" onClick={() => setShowActs(false)}>
           <div
-            className="modal-pop-in relative w-full max-w-lg rounded-2xl bg-gradient-to-b from-[#132d26] to-[#0a1a16] border border-[#a88749] p-6 shadow-2xl flex flex-col gap-4"
+            className="modal-pop-in modal-card-compact relative w-full max-w-lg max-h-[calc(100dvh-20px)] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#132d26] to-[#0a1a16] border border-[#a88749] p-6 shadow-2xl flex flex-col gap-4"
             onClick={(e) => e.stopPropagation()}
           >
             <CornerFiligree className="top-2 left-2" />
@@ -530,7 +538,7 @@ export default function App() {
       {showSettings && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#030b09]/78 px-4" onClick={() => setShowSettings(false)}>
           <div
-            className="modal-pop-in relative w-full max-w-xs rounded-2xl bg-gradient-to-b from-[#132d26] to-[#0a1a16] border border-[#a88749] p-6 shadow-2xl flex flex-col gap-4"
+            className="modal-pop-in modal-card-compact relative w-full max-w-xs max-h-[calc(100dvh-20px)] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#132d26] to-[#0a1a16] border border-[#a88749] p-6 shadow-2xl flex flex-col gap-4"
             onClick={(e) => e.stopPropagation()}
           >
             <CornerFiligree className="top-2 left-2" />
@@ -585,7 +593,7 @@ export default function App() {
       {/* ===================== PAUSE MODAL ===================== */}
       {isPaused && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040c0a]/72 px-5">
-          <div className="modal-pop-in relative w-full max-w-xs rounded-2xl bg-gradient-to-b from-[#132d26] to-[#0b1c18] border border-[#a88749] p-6 shadow-2xl flex flex-col items-center gap-4 text-center">
+          <div className="modal-pop-in modal-card-compact relative w-full max-w-xs max-h-[calc(100dvh-20px)] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#132d26] to-[#0b1c18] border border-[#a88749] p-6 shadow-2xl flex flex-col items-center gap-4 text-center">
             <CornerFiligree className="top-2 left-2" />
             <CornerFiligree className="top-2 right-2 rotate-90" />
             <h2 className="font-display text-3xl font-bold text-[#f8f1dc]">Paused</h2>
@@ -629,7 +637,7 @@ export default function App() {
       {/* ===================== ACT CLEAR MODAL ===================== */}
       {isActClear && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040c0a]/76 px-5">
-          <div className="modal-pop-in relative w-full max-w-sm rounded-2xl bg-gradient-to-b from-[#153028] to-[#0b1b17] border border-[#c9a865] p-7 shadow-2xl flex flex-col items-center gap-5 text-center">
+          <div className="modal-pop-in modal-card-compact relative w-full max-w-sm max-h-[calc(100dvh-20px)] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#153028] to-[#0b1b17] border border-[#c9a865] p-7 shadow-2xl flex flex-col items-center gap-5 text-center">
             <CornerFiligree className="top-2.5 left-2.5" />
             <CornerFiligree className="top-2.5 right-2.5 rotate-90" />
             <CornerFiligree className="bottom-2.5 right-2.5 rotate-180" />
@@ -668,7 +676,7 @@ export default function App() {
       {/* ===================== GAME OVER MODAL ===================== */}
       {isGameOver && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040c0a]/78 px-5">
-          <div className="modal-pop-in relative w-full max-w-sm rounded-2xl bg-gradient-to-b from-[#1a2926] to-[#0b1615] border border-[#a88749] p-7 shadow-2xl flex flex-col items-center gap-5 text-center">
+          <div className="modal-pop-in modal-card-compact relative w-full max-w-sm max-h-[calc(100dvh-20px)] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#1a2926] to-[#0b1615] border border-[#a88749] p-7 shadow-2xl flex flex-col items-center gap-5 text-center">
             <CornerFiligree className="top-2.5 left-2.5" />
             <CornerFiligree className="top-2.5 right-2.5 rotate-90" />
             <h2 className="font-display text-3xl font-extrabold text-[#f8f1dc]">Heart Faded</h2>
@@ -699,7 +707,7 @@ export default function App() {
       {/* ===================== VICTORY ENDING MODAL ===================== */}
       {isVictory && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040e0b]/78 px-5">
-          <div className="modal-pop-in relative w-full max-w-md rounded-2xl bg-gradient-to-b from-[#19352c] to-[#0b1b17] border-2 border-[#ffd166] p-8 shadow-[0_24px_60px_rgba(0,0,0,0.82)] flex flex-col items-center gap-5 text-center">
+          <div className="modal-pop-in modal-card-compact relative w-full max-w-md max-h-[calc(100dvh-20px)] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#19352c] to-[#0b1b17] border-2 border-[#ffd166] p-8 shadow-[0_24px_60px_rgba(0,0,0,0.82)] flex flex-col items-center gap-5 text-center">
             <CornerFiligree className="top-2.5 left-2.5" />
             <CornerFiligree className="top-2.5 right-2.5 rotate-90" />
             <CornerFiligree className="bottom-2.5 right-2.5 rotate-180" />
@@ -739,6 +747,39 @@ export default function App() {
                 Act Mastery
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== PORTRAIT ROTATE PROMPT (TOUCH DEVICES ONLY) ===================== */}
+      {showRotatePrompt && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#040d0b]/92 px-6 text-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Rotate to landscape"
+        >
+          <div className="modal-pop-in relative w-full max-w-xs rounded-2xl bg-gradient-to-b from-[#132d26] to-[#0a1a16] border border-[#c9a865] p-7 shadow-2xl flex flex-col items-center gap-4">
+            <CornerFiligree className="top-2.5 left-2.5" />
+            <CornerFiligree className="top-2.5 right-2.5 rotate-90" />
+            <CornerFiligree className="bottom-2.5 right-2.5 rotate-180" />
+            <CornerFiligree className="bottom-2.5 left-2.5 -rotate-90" />
+            <div className="flex items-center justify-center w-16 h-16 rounded-2xl bg-[#0e2620] border border-[#2ee6a6]/60 text-[#2ee6a6] shadow-[0_0_24px_rgba(46,230,166,0.2)]">
+              <Smartphone className="w-8 h-8 rotate-phone-anim" aria-hidden="true" />
+            </div>
+            <h2 className="font-display text-2xl font-extrabold text-[#f8f1dc]">
+              Rotate to Landscape
+            </h2>
+            <p className="font-ui text-sm text-[#c6d8cb] text-balance leading-relaxed">
+              Turn your phone sideways for the full magnetic adventure view and thumb controls.
+            </p>
+            <button
+              type="button"
+              onClick={() => setDismissedRotate(true)}
+              className="mt-1 min-h-[40px] px-4 rounded-xl text-[#a6c2b2] hover:text-white border border-transparent hover:border-[#4a7460] font-ui text-xs tracking-wider uppercase transition-colors cursor-pointer"
+            >
+              Continue in Portrait
+            </button>
           </div>
         </div>
       )}

@@ -20,9 +20,17 @@ export function loadSave() {
     const raw = window.localStorage.getItem(SAVE_KEY);
     if (!raw) return defaultSave();
     const parsed = JSON.parse(raw);
+    const rawAct = Number(parsed.currentAct);
+    const rawUnlocked = Number(parsed.unlockedAct);
+    const unlockedAct = Number.isFinite(rawUnlocked) ? Math.max(1, Math.min(4, Math.floor(rawUnlocked))) : 1;
+    const currentAct = Number.isFinite(rawAct) ? Math.max(1, Math.min(4, Math.floor(rawAct))) : 1;
     return {
       ...defaultSave(),
       ...parsed,
+      currentAct,
+      unlockedAct: Math.max(unlockedAct, currentAct),
+      score: Number.isFinite(Number(parsed.score)) && Number(parsed.score) >= 0 ? Math.floor(Number(parsed.score)) : 0,
+      bestScore: Number.isFinite(Number(parsed.bestScore)) && Number(parsed.bestScore) >= 0 ? Math.floor(Number(parsed.bestScore)) : 0,
       shardsCollected: Array.isArray(parsed.shardsCollected) ? parsed.shardsCollected : [],
       relicsCollected: Array.isArray(parsed.relicsCollected) ? parsed.relicsCollected : [],
       actStats: parsed.actStats && typeof parsed.actStats === 'object' ? parsed.actStats : {},

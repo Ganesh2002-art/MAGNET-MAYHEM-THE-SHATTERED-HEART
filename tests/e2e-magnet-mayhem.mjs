@@ -174,6 +174,11 @@ async function run() {
       attachListeners(mp, '[mobile] ');
 
       await mp.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      const rotateHeading = mp.getByRole('heading', { name: 'Rotate to Landscape' });
+      await rotateHeading.waitFor({ state: 'visible' });
+      await mp.screenshot({ path: path.join(SHOT_DIR, '21_portrait_rotate_prompt.png') });
+      await mp.getByRole('button', { name: 'Continue in Portrait' }).click();
+      await rotateHeading.waitFor({ state: 'hidden' });
       await mp.getByRole('button', { name: 'Play', exact: true }).waitFor({ state: 'visible' });
       const tOverflow = await mp.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await mp.getByRole('button', { name: 'Play', exact: true }).click();
@@ -188,7 +193,7 @@ async function run() {
         jump: await mp.getByRole('button', { name: 'Jump' }).isVisible(),
       };
       await mp.screenshot({ path: path.join(SHOT_DIR, '07_mobile_hud.png') });
-      record('Mobile 390x844 HUD, touch controls & zero overflow', !tOverflow && !hOverflow && Object.values(touch).every(Boolean), JSON.stringify({ tOverflow, hOverflow, touch }));
+      record('Mobile 390x844 Rotate prompt, HUD, touch controls & zero overflow', !tOverflow && !hOverflow && Object.values(touch).every(Boolean), JSON.stringify({ tOverflow, hOverflow, touch }));
       await mCtx.close();
     }
   } finally {

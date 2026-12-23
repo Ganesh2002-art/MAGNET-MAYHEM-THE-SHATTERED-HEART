@@ -78,6 +78,8 @@ export class AdventureScene extends Phaser.Scene {
 
     this.viewW = Math.max(320, this.scale.width);
     this.viewH = Math.max(320, this.scale.height);
+    this.camZoom = 1;
+    this.input.addPointer(3);
 
     // Parallax tinted act backdrop (depth 0, locked to viewport)
     this.bgImage = this.add.image(this.viewW * 0.5, this.viewH * 0.5, 'bg_act_1')
@@ -102,8 +104,33 @@ export class AdventureScene extends Phaser.Scene {
     this.mascotSprite = this.add.image(0, 0, 'spr_mascot').setDepth(6).setOrigin(0.5, 0.5);
 
     this.setupInput();
+    this.onVisibilityChange = () => {
+      if (document.hidden) {
+        this.soundFx.setBackgroundMuted(true);
+        this.pauseIfPlaying();
+      } else {
+        this.soundFx.setBackgroundMuted(false);
+      }
+    };
+    this.onWindowBlur = () => {
+      this.soundFx.setBackgroundMuted(true);
+      this.pauseIfPlaying();
+    };
+    this.onWindowFocus = () => {
+      if (!document.hidden) {
+        this.soundFx.setBackgroundMuted(false);
+      }
+    };
+
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('focus', this.onWindowFocus);
+
     this.scale.on('resize', this.handleResize, this);
     this.events.once('destroy', () => {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      window.removeEventListener('blur', this.onWindowBlur);
+      window.removeEventListener('focus', this.onWindowFocus);
       this.scale.off('resize', this.handleResize, this);
       this.clearSprites();
       this.soundFx.destroy();
@@ -173,10 +200,28 @@ export class AdventureScene extends Phaser.Scene {
   handleResize(gameSize) {
     this.viewW = Math.max(320, gameSize.width);
     this.viewH = Math.max(320, gameSize.height);
+    this.applyCameraZoom();
     this.layoutBackdrop();
   }
 
+  applyCameraZoom() {
+    // Only zoom out on short landscape phones (< 600px tall) so vertical platforms,
+    // overhead grapple anchors, and hazards remain comfortably visible.
+    const isShortLandscape = this.viewW > this.viewH && this.viewH < 600;
+    const zoom = isShortLandscape ? Math.max(0.62, Math.min(1, this.viewH / 640)) : 1;
+    this.camZoom = zoom;
+    if (this.cameras && this.cameras.main) {
+      this.cameras.main.setZoom(zoom);
+    }
+    if (this.parallaxGfx) {
+      const inv = 1 / zoom;
+      this.parallaxGfx.setScale(inv);
+      this.parallaxGfx.setPosition(this.viewW * 0.5 * (1 - inv), this.viewH * 0.5 * (1 - inv));
+    }
+  }
+
   layoutBackdrop() {
+    this.applyCameraZoom();
     if (!this.bgImage) return;
     const key = `bg_act_${this.actId}`;
     if (this.textures.exists(key)) {
@@ -185,7 +230,7 @@ export class AdventureScene extends Phaser.Scene {
     this.bgImage.setPosition(this.viewW * 0.5, this.viewH * 0.5);
     const iw = this.bgImage.frame.width || 960;
     const ih = this.bgImage.frame.height || 540;
-    const sc = Math.max(this.viewW / iw, this.viewH / ih) * 1.06;
+    const sc = (Math.max(this.viewW / iw, this.viewH / ih) * 1.06) / (this.camZoom || 1);
     this.bgImage.setScale(sc);
   }
 
@@ -268,13 +313,23 @@ export class AdventureScene extends Phaser.Scene {
     this.emitSnapshot(true);
   }
 
-  togglePause() {
+  pauseIfPlaying() {
+    this.touchMove = 0;
+    this.jumpHeld = false;
+    this.jumpBufferTimer = 0;
     if (this.phase === GAME_PHASE.PLAYING) {
-      this.touchMove = 0;
-      this.jumpHeld = false;
       this.phase = GAME_PHASE.PAUSED;
       this.emitSnapshot(true);
+    }
+  }
+
+  togglePause() {
+    if (this.phase === GAME_PHASE.PLAYING) {
+      this.pauseIfPlaying();
     } else if (this.phase === GAME_PHASE.PAUSED) {
+      if (!document.hidden) {
+        this.soundFx.setBackgroundMuted(false);
+      }
       this.phase = GAME_PHASE.PLAYING;
       this.emitSnapshot(true);
     }
@@ -307,6 +362,7 @@ export class AdventureScene extends Phaser.Scene {
   }
 
   triggerJump() {
+    if (this.phase !== GAME_PHASE.PLAYING) return;
     this.soundFx.unlock();
     this.jumpHeld = true;
     this.jumpBufferTimer = PHYSICS.jumpBufferTime;
@@ -1489,28 +1545,38 @@ export class AdventureScene extends Phaser.Scene {
   /* ======================== CAMERA & RENDERING ======================== */
 
   snapCamera() {
-    const targetX = this.player.x - this.viewW * 0.42;
-    const maxCamX = Math.max(0, this.level.worldWidth - this.viewW);
+    const zoom = this.camZoom || 1;
+    const visW = this.viewW / zoom;
+    const visH = this.viewH / zoom;
+    const targetX = this.player.x - visW * 0.42;
+    const maxCamX = Math.max(0, this.level.worldWidth - visW);
     this.camX = Math.max(0, Math.min(maxCamX, targetX));
-    this.camY = Math.max(0, this.level.worldHeight - this.viewH) * 0.5;
-    this.cameras.main.setScroll(this.camX, this.camY);
+    this.camY = Math.max(0, this.level.worldHeight - visH) * 0.5;
+    const scrollX = this.camX - (this.viewW - visW) * 0.5;
+    const scrollY = this.camY - (this.viewH - visH) * 0.5;
+    this.cameras.main.setScroll(scrollX, scrollY);
   }
 
   updateCamera(dt) {
     if (!this.player || !this.level) return;
+    const zoom = this.camZoom || 1;
+    const visW = this.viewW / zoom;
+    const visH = this.viewH / zoom;
     const lookAhead = this.player.facing * 75;
-    const targetX = this.player.x + lookAhead - this.viewW * 0.45;
-    const maxCamX = Math.max(0, this.level.worldWidth - this.viewW);
+    const targetX = this.player.x + lookAhead - visW * 0.45;
+    const maxCamX = Math.max(0, this.level.worldWidth - visW);
     const clampedX = Math.max(0, Math.min(maxCamX, targetX));
-    const maxCamY = Math.max(0, this.level.worldHeight - this.viewH);
-    const clampedY = Math.max(0, Math.min(maxCamY, this.player.y - this.viewH * 0.56));
+    const maxCamY = Math.max(0, this.level.worldHeight - visH);
+    const clampedY = Math.max(0, Math.min(maxCamY, this.player.y - visH * 0.56));
 
     this.camX += (clampedX - this.camX) * Math.min(1, dt * 6.5);
     this.camY += (clampedY - this.camY) * Math.min(1, dt * 4.5);
 
     const sx = this.settings.reducedMotion || this.shakeIntensity <= 0 ? 0 : (Math.random() - 0.5) * this.shakeIntensity * 2;
     const sy = this.settings.reducedMotion || this.shakeIntensity <= 0 ? 0 : (Math.random() - 0.5) * this.shakeIntensity * 2;
-    this.cameras.main.setScroll(this.camX + sx, this.camY + sy);
+    const scrollX = this.camX - (this.viewW - visW) * 0.5;
+    const scrollY = this.camY - (this.viewH - visH) * 0.5;
+    this.cameras.main.setScroll(scrollX + sx, scrollY + sy);
   }
 
   renderFrame() {

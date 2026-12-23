@@ -17,6 +17,7 @@ export class SoundEngine {
     this.ctx = null;
     this.muted = Boolean(settings.muted);
     this.musicMuted = Boolean(settings.musicMuted);
+    this.bgMuted = false;
     this.master = null;
     this.ambientGain = null;
     this.ambientOscs = [];
@@ -68,7 +69,30 @@ export class SoundEngine {
     if (this.ctx && this.ambientGain) {
       const now = this.ctx.currentTime;
       this.ambientGain.gain.cancelScheduledValues(now);
-      this.ambientGain.gain.setTargetAtTime(this.muted || this.musicMuted ? 0 : 0.14, now, 0.08);
+      this.ambientGain.gain.setTargetAtTime(this.muted || this.bgMuted || this.musicMuted ? 0 : 0.14, now, 0.08);
+    }
+  }
+
+  setBackgroundMuted(bgMuted) {
+    this.bgMuted = Boolean(bgMuted);
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      if (this.master) {
+        this.master.gain.cancelScheduledValues(now);
+        this.master.gain.setTargetAtTime(this.muted || this.bgMuted ? 0 : 0.34, now, 0.02);
+      }
+      if (this.ambientGain) {
+        this.ambientGain.gain.cancelScheduledValues(now);
+        this.ambientGain.gain.setTargetAtTime(this.muted || this.bgMuted || this.musicMuted ? 0 : 0.14, now, 0.04);
+      }
+      if (this.bgMuted && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      } else if (!this.bgMuted && !this.muted && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    } catch {
+      // Ignore restricted AudioContext state transitions
     }
   }
 
@@ -129,7 +153,7 @@ export class SoundEngine {
   }
 
   _tone({ type = 'sine', startFreq, endFreq, duration = 0.14, gain = 0.22, delay = 0 }) {
-    if (this.muted || !this.ctx || !this.master) return;
+    if (this.muted || this.bgMuted || !this.ctx || !this.master) return;
     try {
       const now = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
@@ -152,7 +176,7 @@ export class SoundEngine {
   }
 
   _noise({ duration = 0.14, gain = 0.18, filterFreq = 900, q = 1.2, delay = 0 }) {
-    if (this.muted || !this.ctx || !this.master) return;
+    if (this.muted || this.bgMuted || !this.ctx || !this.master) return;
     try {
       const sampleCount = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
       const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);

@@ -3,10 +3,10 @@
  * Keeping world props & background art decoupled from collision geometry.
  */
 export const WORLD_ASSETS = Object.freeze({
-  backdrop: '/assets/aistudio/magnetic_planet_backdrop_1797903580079_cdac5daf.jpg',
-  craterFloor: '/assets/aistudio/magnetic_crater_floor_1797903581632_a91e62eb.jpg',
-  crystalRaw: '/assets/aistudio/alien_crystal_cluster_1797903578648_ff76129f.jpg',
-  floraRaw: '/assets/aistudio/alien_flora_cluster_1797903581760_72d79a4b.jpg',
+  backdrop: './assets/aistudio/magnetic_planet_backdrop_1797903580079_cdac5daf.jpg',
+  craterFloor: './assets/aistudio/magnetic_crater_floor_1797903581632_a91e62eb.jpg',
+  crystalRaw: './assets/aistudio/alien_crystal_cluster_1797903578648_ff76129f.jpg',
+  floraRaw: './assets/aistudio/alien_flora_cluster_1797903581760_72d79a4b.jpg',
 });
 
 /**

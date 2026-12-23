@@ -5,7 +5,9 @@
   body,
   #root {
     width: 100%;
+    max-width: 100vw;
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -78,4 +80,83 @@
 
 .score-pop {
   animation: hitPulse 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.touch-pad {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Safe-area spacing helpers for notched phones in landscape and portrait */
+.safe-hud-header {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.safe-touch-bar {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.safe-title-shell {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
+}
+
+/* Compact vertical layout for phones in landscape (e.g., 844x390, 667x375) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .title-lockup-wrap {
+    margin-top: 0 !important;
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+    transform: scale(0.78);
+    transform-origin: center center;
+  }
+
+  .title-subtitle {
+    display: none;
+  }
+
+  .title-shell-compact {
+    gap: 0.25rem;
+    padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
+  }
+
+  .intro-banner-compact {
+    top: 18% !important;
+  }
+
+  .intro-banner-title {
+    font-size: 1.75rem !important;
+    line-height: 1.1 !important;
+  }
+
+  .modal-card-compact {
+    padding: 1rem 1.25rem !important;
+    gap: 0.65rem !important;
+  }
+}
+
+@keyframes rotatePhone {
+  0%, 15% {
+    transform: rotate(0deg);
+  }
+  45%, 80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.rotate-phone-anim {
+  animation: rotatePhone 2.4s ease-in-out infinite;
 }

@@ -80,6 +80,7 @@ export function createMagnetMayhemGame(container, onStateChange) {
     restartAct: () => getScene()?.restartAct(),
     goToTitle: () => getScene()?.goToTitle(),
     togglePause: () => getScene()?.togglePause(),
+    pauseIfPlaying: () => getScene()?.pauseIfPlaying(),
     toggleMute: () => getScene()?.toggleMute(),
     toggleMusic: () => getScene()?.toggleMusic(),
     toggleReducedMotion: () => getScene()?.toggleReducedMotion(),
